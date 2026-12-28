@@ -6,6 +6,7 @@
 <title>Open Notes — Books, Movies &amp; Drama</title>
 <meta name="description" content="Open Notes is a personal blog of honest notes on books, movies and drama." />
 <meta name="theme-color" content="#FAF6EE" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%96%3C/text%3E%3C/svg%3E" />
 <meta property="og:title" content="Open Notes — Books, Movies & Drama" />
 <meta property="og:description" content="Honest notes on the books I read, the films I watch and the plays I can't stop thinking about." />
 <meta property="og:type" content="website" />
@@ -193,6 +194,12 @@
   .web-card .src{font-size:12px;color:var(--ink-faint);font-weight:700}
   .web-card .card-foot{align-items:center;gap:10px;flex-wrap:wrap}
   .save-web{padding:8px 14px;font-size:13px}
+  .web-input{flex:1;min-width:220px;padding:12px 18px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font-family:inherit;font-size:14.5px;color:var(--ink);outline:none}
+  .web-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(180,83,9,.15)}
+  .community{max-width:1160px;margin:0 auto;padding:10px 24px 60px}
+  .community-box,.comments-box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;margin-bottom:18px}
+  .community-box h3,.comments-box h3{font-family:'Fraunces',Georgia,serif;font-size:20px;margin-bottom:8px}
+  .community-box .btn{margin-top:6px}
 </style>
 </head>
 <body>
@@ -250,20 +257,36 @@
   <main class="main-wrap" id="grid"></main>
 
   <section class="web" id="web">
-    <div class="section-label">Search the internet</div>
+    <div class="section-label">Can't find it? Search the internet</div>
     <div class="web-box">
-      <p class="web-intro">Can't find a book, movie or play in the library? Search the internet for a short summary of <span id="webSearchQuery">your search</span>.</p>
-      <div class="web-row">
+      <p class="web-intro">Search any book, movie or play on the internet. You'll get a short summary, a picture and a link to read more.</p>
+      <form class="web-row" id="webForm">
+        <input class="web-input" id="webInput" type="text" placeholder="e.g. Dune, Joker, Hedda Gabler…" />
         <select class="sort" id="webType">
           <option value="Books">Books</option>
           <option value="Movies">Movies</option>
           <option value="Drama">Drama</option>
         </select>
-        <button class="btn btn-primary" id="webBtn">Search the internet</button>
-        <span class="web-status" id="webStatus">Type a title in the search box above, then press "Search the internet".</span>
-      </div>
+        <button class="btn btn-primary" id="webBtn" type="submit">Search the internet</button>
+      </form>
+      <span class="web-status" id="webStatus">Type a title above and press Search.</span>
     </div>
     <div class="cards" id="webResults"></div>
+  </section>
+
+  <section class="community" id="community">
+    <div class="section-label">Your notes &amp; conversation</div>
+    <div class="community-box">
+      <div>
+        <h3>Suggest a note</h3>
+        <p class="web-intro">Read something great that's not here yet? Send it to us. We review every suggestion before it goes live.</p>
+        <a class="btn btn-primary" id="suggestBtn" href="#" target="_blank" rel="noopener">✎ Suggest a note</a>
+      </div>
+    </div>
+    <div class="comments-box">
+      <h3>Comments</h3>
+      <div id="comments"></div>
+    </div>
   </section>
 
   <section class="about" id="about">
@@ -890,6 +913,10 @@ const COUNTRY_BY_TITLE = {
 };
 function countryOf(n){ return n.country || COUNTRY_BY_TITLE[n.title] || 'Other'; }
 const WEB_SUFFIX = {Books:'novel book', Movies:'film', Drama:'play theatre'};
+/* ===== SETUP: fill these in (see instructions) ===== */
+const SUGGEST_FORM_URL = '';   // Google Form link for "Suggest a note"
+const GISCUS = { repo:'', repoId:'', category:'', categoryId:'' };  // comments config
+
 let countryFilter = '', minRating = 0, gemOnly = false, webTimer = null, lastWeb = [];
 
 function renderPills(){
@@ -999,9 +1026,7 @@ function render(){
   document.getElementById('statCats').textContent = new Set(notes.map(n => n.cat)).size;
   renderFeatured();
 
-  // Nothing in the library matched: look it up on the internet automatically
-  if(query && !list.length) scheduleWeb();
-  else document.getElementById('webSearchQuery').textContent = query ? '“' + query + '”' : 'your search';
+  if(!document.getElementById('webInput').value && query) document.getElementById('webInput').value = query;
 }
 
 /* ================= Internet search (Wikipedia) ================= */
@@ -1012,11 +1037,10 @@ function scheduleWeb(){
 function setWebStatus(msg){ document.getElementById('webStatus').textContent = msg; }
 
 async function runWeb(){
-  const q = query.trim();
+  const q = document.getElementById('webInput').value.trim();
   const type = document.getElementById('webType').value;
   const out = document.getElementById('webResults');
-  document.getElementById('webSearchQuery').textContent = q ? '“' + q + '”' : 'your search';
-  if(!q){ out.innerHTML = ''; setWebStatus('Type a title in the search box above, then press "Search the internet".'); return; }
+  if(!q){ out.innerHTML = ''; setWebStatus('Please type a title first, then press Search.'); document.getElementById('webInput').focus(); return; }
   out.innerHTML = '';
   setWebStatus('Searching the internet for ' + '“' + q + '”…');
   try{
@@ -1029,11 +1053,12 @@ async function runWeb(){
     const pages = Object.values((data.query && data.query.pages) || {}).sort((a,b) => a.index - b.index);
     if(!pages.length){ lastWeb = []; setWebStatus('No results on the internet for “' + q + '” as a ' + type.toLowerCase() + '. Try another spelling or switch the category.'); return; }
     lastWeb = pages;
-    setWebStatus('Showing ' + pages.length + ' results from Wikipedia for “' + q + '”. Save any of them to your shelf.');
+    setWebStatus('Found ' + pages.length + ' results for “' + q + '”. Save any of them to your shelf.');
+    out.scrollIntoView({behavior:'smooth', block:'start'});
     out.innerHTML = pages.map((p, i) => webCardHTML(p, type, i)).join('');
     out.querySelectorAll('.save-web').forEach(b => b.onclick = () => saveWeb(+b.dataset.idx, type));
   } catch(e){
-    setWebStatus('Could not reach the internet right now (' + e.message + '). Check your connection and try again.');
+    setWebStatus('Could not reach the internet right now. Check your connection and try again.');
   }
 }
 
@@ -1176,14 +1201,38 @@ function toast(msg){
 }
 
 /* ================= Global events ================= */
-document.getElementById('searchInput').addEventListener('input', e => { query = e.target.value.trim(); render(); });
+document.getElementById('searchInput').addEventListener('input', e => { query = e.target.value.trim(); document.getElementById('webInput').value = query; render(); });
 document.getElementById('sortSelect').addEventListener('change', e => { sortMode = e.target.value; render(); });
 document.getElementById('countrySelect').addEventListener('change', e => { countryFilter = e.target.value; render(); });
 document.getElementById('ratingSelect').addEventListener('change', e => { minRating = +e.target.value; render(); });
 document.getElementById('gemToggle').addEventListener('change', e => { gemOnly = e.target.checked; render(); });
-document.getElementById('webBtn').addEventListener('click', () => { clearTimeout(webTimer); runWeb(); });
-document.getElementById('webType').addEventListener('change', () => { if(query.trim()) runWeb(); });
-document.getElementById('searchInput').addEventListener('keydown', e => { if(e.key === 'Enter'){ clearTimeout(webTimer); runWeb(); } });
+document.getElementById('webForm').addEventListener('submit', e => { e.preventDefault(); clearTimeout(webTimer); runWeb(); });
+document.getElementById('webType').addEventListener('change', () => { if(document.getElementById('webInput').value.trim()) runWeb(); });
+document.getElementById('searchInput').addEventListener('keydown', e => { if(e.key === 'Enter'){ document.getElementById('webInput').value = query; document.getElementById('web').scrollIntoView({behavior:'smooth'}); runWeb(); } });
+
+/* Suggest-a-note and comments */
+(function setupCommunity(){
+  const sb = document.getElementById('suggestBtn');
+  if(SUGGEST_FORM_URL){ sb.href = SUGGEST_FORM_URL; }
+  else { sb.href = '#'; sb.onclick = e => { e.preventDefault(); toast('Suggestion form coming soon!'); }; }
+  const box = document.getElementById('comments');
+  if(!GISCUS.repo || !GISCUS.repoId){
+    box.innerHTML = '<p class="web-intro">Comments will appear here once the site owner turns them on.</p>';
+    return;
+  }
+  const s = document.createElement('script');
+  s.src = 'https://giscus.app/client.js';
+  s.setAttribute('data-repo', GISCUS.repo);
+  s.setAttribute('data-repo-id', GISCUS.repoId);
+  s.setAttribute('data-category', GISCUS.category);
+  s.setAttribute('data-category-id', GISCUS.categoryId);
+  s.setAttribute('data-mapping', 'pathname');
+  s.setAttribute('data-theme', 'light');
+  s.setAttribute('data-lang', 'en');
+  s.crossOrigin = 'anonymous';
+  s.async = true;
+  box.appendChild(s);
+})();
 document.getElementById('readerOverlay').addEventListener('click', e => { if(e.target.id === 'readerOverlay') closeReader(); });
 writeOverlay.addEventListener('click', e => { if(e.target.id === 'writeOverlay') closeWrite(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ closeReader(); closeWrite(); } });
